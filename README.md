@@ -13,17 +13,19 @@
 
 ## 執行方式
 
-在 Arduino IDE 選擇 **Seeed XIAO nRF52840 Sense** 與開發板的序列埠，再開啟表中的草稿。若工具鏈無法處理專案的中文路徑，可將整個草稿資料夾複製到純英數路徑再編譯。板卡套件、接線與烤雞遊戲操作見 [GitHub 版原始說明](https://github.com/youjunjer/xiao-ble-sense-application/blob/e7d6d80fb258fc6523facb668aa72ec9cee748d4/README.md)。
+1. 在 Arduino IDE 偏好設定的「額外的開發板管理員網址」加入 `https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json`，安裝 **Seeed nRF52 Boards** 與 **Seeed Arduino LSM6DS3**。
+2. 選擇 **Seeed XIAO nRF52840 Sense** 與開發板的序列埠，再開啟表中的草稿。序列監控使用 115200 鮑率。若中文路徑造成編譯問題，可把整個草稿資料夾複製到純英數路徑。
+3. 使用共陽極 RGB LED 時，D0 接藍、D1 接紅、D2 接綠，各色串接限流電阻，共陽端接 3.3 V。
+4. 電腦端使用 Python 3.11，執行 `py -3.11 -m pip install bleak` 安裝接收套件。
 
 燒錄 05 後執行 `05_motion_dashboard.py`。燒錄 04 或 06 後執行 `06_activity_game_dashboard.py`。請從專案根目錄用 Python 啟動對應儀錶板，再開啟 [本機儀錶板](http://127.0.0.1:8765/)。各儀錶板共用預設連接埠 `8765`，請一次啟動一個。04 顯示三軸資料與姿態，活動程度顯示「未分類」。儀錶板一次連一台開發板。06 另有 [烤雞遊戲](http://127.0.0.1:8765/game) 頁面。
 
-開發歷程見 [交接檔](交接檔.md) 和 [GitHub 版交接紀錄](handoff.md)。
+開發歷程見 [交接檔](交接檔.md)。
 
 ## 報告與教材
 
 - [結案報告 PDF](XIAO%20BLE%20Sense%20結案報告.pdf)
 - [XIAO BLE Sense 教學教材 PPTX](XIAO%20BLE%20Sense%20教學教材.pptx)
-- [三大運動挑戰簡報](XIAO_BLE_Sense_三大運動挑戰.pptx)
 - [烤雞遊戲資料流程圖](assets/烤雞遊戲流程圖_圖示簡版_v2.png)
 - [04 儀錶板模擬畫面](assets/04_BLE加速度儀錶板_模擬.png)
 - [展示影片與實作照片](照片)
