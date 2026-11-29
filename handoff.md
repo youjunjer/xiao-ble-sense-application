@@ -242,3 +242,9 @@
 - 變更摘要：新增繁體中文 README，整理開發環境、接線、燒錄、儀表板操作、遊戲規則、BLE 格式、驗證範圍與成果檔案。初始化 Git，規劃使用 `main` 分支上傳至私人儲存庫 `xiao-ble-sense-application`。
 - 涉及檔案：`README.md`（新增）、`.gitignore`（新增）、`handoff.md`（追加本次交接條目），並將四份 Arduino 草稿、Python 儀表板、協作規範、六張圖片與三份 Word 結案報告納入版本管理。`__pycache__/` 及屬於其他研習的 Codex 設定工具壓縮檔保留在本機。
 - 驗證方式：已對照現有程式與交接紀錄撰寫 README，並盤點相片、圖表與報告。以 Git 檔案清單及遠端分支核對上傳結果。這次是文件與版本管理變更，沿用既有硬體及網頁測試紀錄。
+
+### 2026-11-29｜完成 GitHub 儲存庫上傳
+
+- 變更摘要：在 GitHub 建立私人儲存庫 [youjunjer/xiao-ble-sense-application](https://github.com/youjunjer/xiao-ble-sense-application)，並將本機 `main` 推送至 `origin/main`。
+- 涉及檔案：完整專案提交包含程式、README、協作規範、六張圖片與三份 Word 結案報告，共 18 個檔案。`handoff.md` 追加本次上傳及驗證紀錄。
+- 驗證方式與結果：確認 README 中 15 個專案內連結的目標存在。核對 GitHub 預設分支、私人可見度、遠端檔案數與本機檔案樹雜湊，結果相符。
