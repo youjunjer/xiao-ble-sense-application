@@ -1,0 +1,6 @@
+# Python 快取
+__pycache__/
+*.py[cod]
+
+# 其他研習的 Codex 設定工具
+/NMK-Codex-20261127 虎科大.zip
