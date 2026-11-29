@@ -9,19 +9,20 @@
 | 03 | [加速度控制燈色](03_imu_led/03_imu_led.ino) | 依主要動作軸切換燈色 |
 | 04 | [BLE 加速度與重力向量](04_ble_acceleration/04_ble_acceleration.ino) | Nordic UART 20 位元組，與 06 共用 [儀錶板](06_activity_game_dashboard.py) |
 | 05 | [BLE 動作辨識](05_ble_motion/05_ble_motion.ino) | [動作儀錶板](05_motion_dashboard.py) |
-| 06 | [BLE 活動強度](06_ble_activity_game/06_ble_activity_game.ino) | [3D 姿態、多裝置與烤雞遊戲](06_activity_game_dashboard.py) |
+| 06 | [BLE 活動強度](06_ble_activity_game/06_ble_activity_game.ino) | [3D 姿態與烤雞遊戲](06_activity_game_dashboard.py) |
 
 ## 執行方式
 
 在 Arduino IDE 選擇 **Seeed XIAO nRF52840 Sense** 與開發板的序列埠，再開啟表中的草稿。若工具鏈無法處理專案的中文路徑，可將整個草稿資料夾複製到純英數路徑再編譯。板卡套件、接線與烤雞遊戲操作見 [GitHub 版原始說明](https://github.com/youjunjer/xiao-ble-sense-application/blob/e7d6d80fb258fc6523facb668aa72ec9cee748d4/README.md)。
 
-燒錄 05 後執行 `05_motion_dashboard.py`。燒錄 04 或 06 後執行 `06_activity_game_dashboard.py`。請從專案根目錄用 Python 啟動對應儀錶板，再開啟 [本機儀錶板](http://127.0.0.1:8765/)。各儀錶板共用預設連接埠 `8765`，請一次啟動一個。04 顯示三軸資料與姿態，活動程度顯示「未分類」。06 另有 [多裝置](http://127.0.0.1:8765/devices) 與 [烤雞遊戲](http://127.0.0.1:8765/game) 頁面。
+燒錄 05 後執行 `05_motion_dashboard.py`。燒錄 04 或 06 後執行 `06_activity_game_dashboard.py`。請從專案根目錄用 Python 啟動對應儀錶板，再開啟 [本機儀錶板](http://127.0.0.1:8765/)。各儀錶板共用預設連接埠 `8765`，請一次啟動一個。04 顯示三軸資料與姿態，活動程度顯示「未分類」。儀錶板一次連一台開發板。06 另有 [烤雞遊戲](http://127.0.0.1:8765/game) 頁面。
 
 開發歷程見 [交接檔](交接檔.md) 和 [GitHub 版交接紀錄](handoff.md)。
 
 ## 報告與教材
 
 - [結案報告 PDF](XIAO%20BLE%20Sense%20結案報告.pdf)
+- [XIAO BLE Sense 教學教材 PPTX](XIAO%20BLE%20Sense%20教學教材.pptx)
 - [三大運動挑戰簡報](XIAO_BLE_Sense_三大運動挑戰.pptx)
 - [烤雞遊戲資料流程圖](assets/烤雞遊戲流程圖_圖示簡版_v2.png)
 - [04 儀錶板模擬畫面](assets/04_BLE加速度儀錶板_模擬.png)

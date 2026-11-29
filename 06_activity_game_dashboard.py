@@ -23,17 +23,11 @@ MAX_SAMPLES = 600
 
 state_lock = threading.Lock()
 samples: deque[dict[str, float | str | None]] = deque(maxlen=MAX_SAMPLES)
-device_states: dict[str, dict[str, object]] = {}
-primary_device_address: str | None = None
 connection_state = {
     "connected": False,
-    "status": "等待啟動 BLE 接收器",
+    "status": "正在掃描 XIAO 裝置…",
     "device": DEVICE_NAME,
-    "last_sample": None,
 }
-ble_event_loop: asyncio.AbstractEventLoop | None = None
-scan_restart_event: asyncio.Event | None = None
-MAX_PARALLEL_CONNECTIONS = 3
 
 PAGE = r'''<!doctype html>
 <html lang="zh-Hant">
@@ -45,7 +39,7 @@ PAGE = r'''<!doctype html>
 :root{color-scheme:light;--ink:#172033;--muted:#667085;--card:#fff;--line:#e5eaf1;--blue:#2563eb;--red:#dc2626;--green:#16a34a}
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:var(--ink);font-family:system-ui,"Microsoft JhengHei",sans-serif}
 main{max-width:1100px;margin:0 auto;padding:28px 20px 40px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}
-h1{font-size:25px;margin:0 0 6px}.sub{color:var(--muted);font-size:14px}.multi-link,.game-link{color:#2563eb;text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}.header-links{display:flex;gap:16px;align-items:center}.status{padding:9px 13px;border-radius:999px;background:#eef2f7;color:#526070;font-size:14px;white-space:nowrap}.status.on{background:#dcfce7;color:#166534}
+h1{font-size:25px;margin:0 0 6px}.sub{color:var(--muted);font-size:14px}.game-link{color:#2563eb;text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}.header-links{display:flex;gap:16px;align-items:center}.status{padding:9px 13px;border-radius:999px;background:#eef2f7;color:#526070;font-size:14px;white-space:nowrap}.status.on{background:#dcfce7;color:#166534}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}.card,.chart-card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 20px #17203308}
 .card{padding:17px 19px}.label{font-size:14px;color:var(--muted);margin-bottom:8px}.value{font-size:29px;font-weight:650;font-variant-numeric:tabular-nums}.unit{font-size:14px;color:var(--muted);margin-left:5px}.card-note{display:block;margin-top:7px;color:var(--muted);font-size:12px}
 .activity-animation{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 11px;border-radius:14px;transition:background-color .3s,color .3s}.activity-animation.rest{background:#eff6ff;color:#2563eb}.activity-animation.light{background:#fff7ed;color:#c2410c}.activity-animation.vigorous{background:#fef2f2;color:#dc2626}.activity-icon{display:inline-block;font-size:35px;line-height:1;transform-origin:50% 85%}.activity-value{font-size:24px;font-weight:700}.activity-animation.rest .activity-icon{animation:rest-breathe 2.2s ease-in-out infinite}.activity-animation.light .activity-icon{animation:walk-sway .75s ease-in-out infinite alternate}.activity-animation.vigorous .activity-icon{animation:run-bounce .32s ease-in-out infinite alternate}@keyframes rest-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.06)}}@keyframes walk-sway{0%{transform:translateY(1px) rotate(-7deg)}100%{transform:translateY(-3px) rotate(7deg)}}@keyframes run-bounce{0%{transform:translateY(2px) rotate(-12deg) scale(.96)}100%{transform:translateY(-5px) rotate(12deg) scale(1.08)}}
@@ -62,7 +56,7 @@ canvas{display:block;width:100%;height:360px}.hint{color:var(--muted);font-size:
 </head>
 <body>
 <main>
-<header><div><h1>XIAO BLE Sense 動作與姿態儀表</h1><div class="sub">裝置名稱：eric_1030　｜　動作程度與總運動量由晶片計算並透過 BLE 傳送</div></div><nav class="header-links"><a class="multi-link" href="/devices">附近所有 XIAO 裝置</a><a class="game-link" href="/game">烤雞遊戲</a></nav><div id="status" class="status">正在啟動…</div></header>
+<header><div><h1>XIAO BLE Sense 動作與姿態儀表</h1><div class="sub">裝置名稱：eric_1030　｜　動作程度與總運動量由晶片計算並透過 BLE 傳送</div></div><nav class="header-links"><a class="game-link" href="/game">烤雞遊戲</a></nav><div id="status" class="status">正在啟動…</div></header>
 <section class="cards">
 <div class="card"><div class="label">X 軸</div><span id="value-x" class="value">—</span><span class="unit">g</span></div>
 <div class="card"><div class="label">Y 軸</div><span id="value-y" class="value">—</span><span class="unit">g</span></div>
@@ -281,88 +275,6 @@ refresh();
 </html>'''
 
 
-MULTI_PAGE = r'''<!doctype html>
-<html lang="zh-Hant">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>附近 XIAO 裝置動作程度</title>
-<style>
-:root{color-scheme:light;--ink:#172033;--muted:#667085;--line:#e5eaf1}
-*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:var(--ink);font-family:system-ui,"Microsoft JhengHei",sans-serif}
-main{max-width:1000px;margin:0 auto;padding:28px 20px 40px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}h1{font-size:25px;margin:0 0 6px}.sub{color:var(--muted);font-size:14px}.status{padding:9px 13px;border-radius:999px;background:#eef2f7;color:#526070;font-size:14px;white-space:nowrap}.status.on{background:#dcfce7;color:#166534}
-.device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.device-card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 20px #17203308;padding:18px}.device-name{font-size:14px;color:var(--muted);margin-bottom:10px;overflow-wrap:anywhere}.activity-animation{display:flex;align-items:center;gap:12px;min-height:76px;padding:10px 14px;border-radius:14px;transition:background-color .3s,color .3s}.activity-animation.rest{background:#eff6ff;color:#2563eb}.activity-animation.light{background:#fff7ed;color:#c2410c}.activity-animation.vigorous{background:#fef2f2;color:#dc2626}.activity-icon{display:inline-block;font-size:42px;line-height:1;transform-origin:50% 85%}.activity-value{font-size:25px;font-weight:700}.activity-animation.rest .activity-icon{animation:rest-breathe 2.2s ease-in-out infinite}.activity-animation.light .activity-icon{animation:walk-sway .75s ease-in-out infinite alternate}.activity-animation.vigorous .activity-icon{animation:run-bounce .32s ease-in-out infinite alternate}@keyframes rest-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.06)}}@keyframes walk-sway{0%{transform:translateY(1px) rotate(-7deg)}100%{transform:translateY(-3px) rotate(7deg)}}@keyframes run-bounce{0%{transform:translateY(2px) rotate(-12deg) scale(.96)}100%{transform:translateY(-5px) rotate(12deg) scale(1.08)}}
-.scan-controls{display:flex;align-items:center;gap:10px;margin:0 0 18px}.scan-button{border:0;border-radius:10px;background:#2563eb;color:#fff;padding:10px 15px;font:600 14px system-ui,"Microsoft JhengHei",sans-serif;cursor:pointer;box-shadow:0 3px 10px #2563eb30}.scan-button:hover{background:#1d4ed8}.scan-button:disabled{opacity:.65;cursor:wait}.game-link{color:#2563eb;text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}
-.empty{padding:44px 18px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #cbd5e1;border-radius:16px}.back{display:inline-block;margin-top:22px;color:#2563eb;text-decoration:none;font-size:14px}
-@media(prefers-reduced-motion:reduce){.activity-icon{animation:none!important}}@media(max-width:600px){main{padding:20px 12px}header{align-items:flex-start;flex-direction:column}}
-</style>
-</head>
-<body>
-<main>
-<header><div><h1>附近 XIAO 裝置動作程度</h1><div class="sub">每台裝置只顯示晶片傳來的運動激烈程度</div></div><div id="scan-status" class="status">正在掃描…</div></header>
-<div class="scan-controls"><button id="scan-button" class="scan-button" type="button">重新掃描並連線</button><span class="sub">重新連線附近使用本專案韌體的 XIAO 裝置</span><a class="game-link" href="/game">開啟烤雞遊戲</a></div>
-<section id="device-grid" class="device-grid"></section>
-<div id="empty-state" class="empty">正在尋找使用本專案韌體的 XIAO 裝置</div>
-<a class="back" href="/">返回單台儀表板</a>
-</main>
-<script>
-const grid=document.getElementById("device-grid");
-const emptyState=document.getElementById("empty-state");
-const scanStatus=document.getElementById("scan-status");
-const scanButton=document.getElementById("scan-button");
-const activityClasses={"休息":"rest","輕度":"light","激烈":"vigorous"};
-const activityIcons={"休息":"🧘","輕度":"🚶","激烈":"🏃"};
-function createDeviceCard(device){
-  const card=document.createElement("article");card.className="device-card";card.dataset.address=device.address;
-  const name=document.createElement("div");name.className="device-name";name.textContent=device.label;
-  const visual=document.createElement("div");visual.className="activity-animation rest";visual.setAttribute("role","img");
-  const icon=document.createElement("span");icon.className="activity-icon";icon.setAttribute("aria-hidden","true");
-  const value=document.createElement("span");value.className="activity-value";
-  visual.append(icon,value);card.append(name,visual);return card;
-}
-function updateDeviceCard(card,device){
-  const activityClass=activityClasses[device.activity]||"rest";
-  const visual=card.querySelector(".activity-animation");
-  if(!visual.classList.contains(activityClass)){visual.className=`activity-animation ${activityClass}`}
-  visual.setAttribute("aria-label",`動作激烈程度：${device.activity}`);
-  visual.querySelector(".activity-icon").textContent=activityIcons[device.activity]||"🧘";
-  visual.querySelector(".activity-value").textContent=device.activity;
-}
-async function refreshDevices(){
-  try{
-    const response=await fetch("/api/devices",{cache:"no-store"});
-    const payload=await response.json();
-    scanStatus.textContent=payload.status;
-    scanStatus.classList.toggle("on",payload.devices.length>0);
-    emptyState.hidden=payload.devices.length>0;
-    const existing=new Map([...grid.children].map(card=>[card.dataset.address,card]));
-    for(const device of payload.devices){
-      let card=existing.get(device.address);
-      if(!card){card=createDeviceCard(device);grid.append(card)}else{existing.delete(device.address)}
-      updateDeviceCard(card,device);
-    }
-    for(const card of existing.values()){card.remove()}
-  }catch(error){scanStatus.textContent="無法取得附近裝置資料";scanStatus.classList.remove("on")}
-}
-async function restartScan(){
-  if(scanButton.disabled)return;
-  scanButton.disabled=true;scanButton.textContent="正在重新掃描…";scanStatus.textContent="正在重新掃描並連線…";scanStatus.classList.remove("on");
-  try{
-    const response=await fetch("/api/scan/restart",{method:"POST",cache:"no-store"});
-    const payload=await response.json();
-    if(!response.ok)throw new Error(payload.error||"重新掃描失敗");
-    scanStatus.textContent=payload.message;
-    await refreshDevices();
-  }catch(error){scanStatus.textContent="重新掃描失敗，請稍後再試"}
-  finally{scanButton.disabled=false;scanButton.textContent="重新掃描並連線"}
-}
-scanButton.addEventListener("click",restartScan);
-setInterval(refreshDevices,1000);refreshDevices();
-</script>
-</body>
-</html>'''
-
-
 GAME_PAGE = r'''<!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -386,7 +298,7 @@ main{max-width:1180px;margin:0 auto;padding:24px 18px 38px}header{display:flex;j
 </head>
 <body>
 <main>
-<header><div class="brand"><h1>🍗 XIAO 烤雞大師</h1><p>跟著感測器控制火候，烤出剛剛好的雞！</p></div><nav class="links"><a href="/">返回動作儀表</a><a href="/devices">附近所有 XIAO 裝置</a></nav></header>
+<header><div class="brand"><h1>🍗 XIAO 烤雞大師</h1><p>跟著感測器控制火候，烤出剛剛好的雞！</p></div><nav class="links"><a href="/">返回動作儀表</a></nav></header>
 <div class="game-layout">
 <section class="game-card" aria-label="烤雞遊戲">
 <div id="stage" class="stage rest">
@@ -590,49 +502,7 @@ def log(message: str) -> None:
     print(f"[{now}] {message}", flush=True)
 
 
-def update_scan_status(status: str) -> None:
-    with state_lock:
-        connected_count = sum(1 for device in device_states.values() if device.get("connected"))
-        connection_state["connected"] = connected_count > 0
-        new_status = f"已連線 {connected_count} 台 XIAO 裝置" if connected_count else status
-        changed = connection_state["status"] != new_status
-        connection_state["status"] = new_status
-    if changed:
-        log(new_status)
-
-
-def mark_device_discovered(address: str, name: str) -> None:
-    global primary_device_address
-    with state_lock:
-        current = device_states.setdefault(address, {"connected": False, "activity": None})
-        current["name"] = name
-        current["label"] = f"{name}（{address[-5:]}）"
-        current["last_seen"] = time.time()
-        preferred = device_states.get(primary_device_address or "", {})
-        if name == DEVICE_NAME and preferred.get("name") != DEVICE_NAME:
-            primary_device_address = address
-            samples.clear()
-        elif primary_device_address is None:
-            primary_device_address = address
-
-
-def update_device_connection(address: str, name: str, connected: bool) -> None:
-    with state_lock:
-        current = device_states.setdefault(address, {"name": name, "activity": None})
-        current["name"] = name
-        current["label"] = f"{name}（{address[-5:]}）"
-        current["connected"] = connected
-        current["last_seen"] = time.time()
-        connected_count = sum(1 for device in device_states.values() if device.get("connected"))
-        connection_state["connected"] = connected_count > 0
-        new_status = f"已連線 {connected_count} 台 XIAO 裝置" if connected_count else "正在掃描附近使用本專案韌體的 XIAO 裝置…"
-        changed = connection_state["status"] != new_status
-        connection_state["status"] = new_status
-    if changed:
-        log(f"{name} 連線狀態已更新：{new_status}")
-
-
-def notification_handler(rx_buffer: bytearray, address: str):
+def notification_handler(rx_buffer: bytearray):
     def handle_notification(sender, data: bytearray) -> None:
         rx_buffer.extend(data)
         while len(rx_buffer) >= PACKET_SIZE:
@@ -652,13 +522,7 @@ def notification_handler(rx_buffer: bytearray, address: str):
                 "activity": {0: "未分類", 1: "休息", 2: "輕度", 3: "激烈"}.get(activity_level, "休息"),
             }
             with state_lock:
-                current = device_states.setdefault(address, {"connected": True})
-                current["activity"] = sample["activity"]
-                current["motion"] = sample["motion"]
-                current["last_seen"] = time.time()
-                if address == primary_device_address:
-                    samples.append(sample)
-                connection_state["last_sample"] = time.time()
+                samples.append(sample)
     return handle_notification
 
 
@@ -683,36 +547,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path == "/devices":
-            body = MULTI_PAGE.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        if path == "/api/devices":
-            with state_lock:
-                connected_devices = [
-                    {
-                        "address": address,
-                        "label": state.get("label", state.get("name", "XIAO 裝置")),
-                        "activity": state.get("activity", "休息"),
-                    }
-                    for address, state in device_states.items()
-                    if state.get("connected") and state.get("activity")
-                ]
-            status = connection_state["status"]
-            payload = {"status": status, "devices": connected_devices}
-            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-            return
         if path == "/api/data":
             with state_lock:
                 payload = {
@@ -732,144 +566,42 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         self.send_error(404)
 
-    def do_POST(self) -> None:
-        global ble_event_loop, scan_restart_event
-        path = urlparse(self.path).path
-        if path != "/api/scan/restart":
-            self.send_error(404)
-            return
-        loop = ble_event_loop
-        restart_event = scan_restart_event
-        if loop is None or restart_event is None or loop.is_closed():
-            self.send_error(503, "藍牙接收器尚未就緒")
-            return
-        loop.call_soon_threadsafe(restart_event.set)
-        with state_lock:
-            connection_state["status"] = "正在重新啟動掃描並連線…"
-        log("收到手動重新掃描要求，準備重新連線附近裝置")
-        body = json.dumps({"message": "正在重新掃描並連線…"}, ensure_ascii=False).encode("utf-8")
-        self.send_response(202)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
     def log_message(self, format_string: str, *args) -> None:
         return
 
 
-async def connect_to_device(
-    device,
-    address: str,
-    name: str,
-    connection_semaphore: asyncio.Semaphore,
-) -> None:
-    rx_buffer = bytearray()
-    client = BleakClient(device, timeout=15.0)
-    try:
-        async with connection_semaphore:
-            await client.connect()
-            await client.start_notify(
-                UART_TX_UUID, notification_handler(rx_buffer, address)
-            )
-            update_device_connection(address, name, True)
-        while client.is_connected:
-            await asyncio.sleep(0.5)
-    except asyncio.CancelledError:
-        raise
-    except Exception as error:
-        log(f"{name} 連線中斷或失敗：{error}")
-    finally:
-        if client.is_connected:
-            try:
-                await client.disconnect()
-            except Exception as error:
-                log(f"{name} 中斷連線時發生錯誤：{error}")
-        update_device_connection(address, name, False)
+def set_connection(connected: bool, status: str, device: str = DEVICE_NAME) -> None:
+    with state_lock:
+        connection_state.update(connected=connected, status=status, device=device)
+    log(status)
 
 
 async def receive_ble() -> None:
-    global ble_event_loop, scan_restart_event
-    ble_event_loop = asyncio.get_running_loop()
-    scan_restart_event = asyncio.Event()
-    connection_semaphore = asyncio.Semaphore(MAX_PARALLEL_CONNECTIONS)
-    connection_tasks: dict[str, asyncio.Task] = {}
-    service_uuid = UART_SERVICE_UUID.lower()
+    project_name = DEVICE_NAME.casefold()
 
-    async def disconnect_all_devices() -> None:
-        for task in connection_tasks.values():
-            task.cancel()
-        if connection_tasks:
-            await asyncio.gather(*connection_tasks.values(), return_exceptions=True)
-        connection_tasks.clear()
+    def matches(device, advertisement):
+        # 04 與 06 共用 Nordic UART，單次掃描只選一台符合條件的開發板。
+        name = (advertisement.local_name or device.name or "").casefold()
+        services = {uuid.lower() for uuid in (advertisement.service_uuids or [])}
+        return UART_SERVICE_UUID in services and (
+            name == project_name or name.startswith(project_name + "_")
+        )
 
     while True:
         try:
-            if scan_restart_event.is_set():
-                scan_restart_event.clear()
-                await disconnect_all_devices()
-                update_scan_status("正在重新掃描附近使用本專案韌體的 XIAO 裝置…")
-                log("舊連線已清理，立即開始新一輪藍牙掃描")
-                continue
-            scan_task = asyncio.create_task(
-                BleakScanner.discover(timeout=5.0, return_adv=True)
-            )
-            restart_task = asyncio.create_task(scan_restart_event.wait())
-            await asyncio.wait(
-                (scan_task, restart_task), return_when=asyncio.FIRST_COMPLETED
-            )
-            if scan_restart_event.is_set():
-                scan_restart_event.clear()
-                scan_task.cancel()
-                restart_task.cancel()
-                await asyncio.gather(scan_task, return_exceptions=True)
-                await asyncio.gather(restart_task, return_exceptions=True)
-                await disconnect_all_devices()
-                update_scan_status("正在重新掃描附近使用本專案韌體的 XIAO 裝置…")
-                log("舊連線已清理，立即開始新一輪藍牙掃描")
-                continue
-            restart_task.cancel()
-            await asyncio.gather(restart_task, return_exceptions=True)
-            if scan_restart_event.is_set():
-                continue
-            discovered = scan_task.result()
-            found_count = 0
-            for device, advertisement in discovered.values():
-                advertised_services = {
-                    value.lower() for value in (advertisement.service_uuids or [])
-                }
-                if service_uuid not in advertised_services:
-                    continue
-
-                address = device.address
-                name = advertisement.local_name or device.name or "XIAO BLE Sense"
-                normalized_name = name.casefold()
-                project_name = DEVICE_NAME.casefold()
-                if not (
-                    normalized_name == project_name
-                    or normalized_name.startswith(project_name + "_")
-                ):
-                    continue
-
-                found_count += 1
-                mark_device_discovered(address, name)
-                task = connection_tasks.get(address)
-                if task is None or task.done():
-                    connection_tasks[address] = asyncio.create_task(
-                        connect_to_device(device, address, name, connection_semaphore)
-                    )
-
-            if not found_count:
-                update_scan_status("正在掃描附近使用本專案韌體的 XIAO 裝置…")
-            try:
-                await asyncio.wait_for(scan_restart_event.wait(), timeout=1.0)
-            except asyncio.TimeoutError:
-                pass
-        except asyncio.CancelledError:
-            raise
+            device = await BleakScanner.find_device_by_filter(matches, timeout=5.0)
+            if device is not None:
+                name = device.name or DEVICE_NAME
+                async with BleakClient(device, timeout=15.0) as client:
+                    with state_lock:
+                        samples.clear()
+                    await client.start_notify(UART_TX_UUID, notification_handler(bytearray()))
+                    set_connection(True, f"已連線 {name}", name)
+                    while client.is_connected:
+                        await asyncio.sleep(0.5)
+                set_connection(False, "連線中斷，正在重新掃描 XIAO 裝置…")
         except Exception as error:
-            update_scan_status(f"藍牙掃描發生錯誤：{error}")
+            set_connection(False, f"藍牙接收發生錯誤：{error}")
             await asyncio.sleep(2.0)
 
 
