@@ -22,7 +22,7 @@ WEB_PORT = 8765
 MAX_SAMPLES = 600
 
 state_lock = threading.Lock()
-samples: deque[dict[str, float]] = deque(maxlen=MAX_SAMPLES)
+samples: deque[dict[str, float | str | None]] = deque(maxlen=MAX_SAMPLES)
 device_states: dict[str, dict[str, object]] = {}
 primary_device_address: str | None = None
 connection_state = {
@@ -267,7 +267,7 @@ async function refresh(){
       activityVisual.setAttribute("aria-label",`目前動作程度：${latest.activity}`);
       document.getElementById("activity-icon").textContent=activityIcons[latest.activity]||"🧘";
       document.getElementById("activity-value").textContent=latest.activity;
-      document.getElementById("motion-total").textContent=`總運動量：${latest.motion.toFixed(1)} g·秒`;
+      document.getElementById("motion-total").textContent=latest.motion===null?"總運動量：未提供":`總運動量：${latest.motion.toFixed(1)} g·秒`;
       renderAircraft(latest);
     }
     drawChart(payload.samples);
@@ -570,7 +570,7 @@ async function readSensor(){
   try{
     const response=await fetch("/api/data",{cache:"no-store"});
     const payload=await response.json();
-    connected=Boolean(payload.connected&&payload.latest);
+    connected=Boolean(payload.connected&&payload.latest&&payload.latest.motion!==null);
     if(connected&&!previousConnected)lastArrival=performance.now();
     previousConnected=connected;
     if(connected)activity=payload.latest.activity||"休息";
@@ -639,6 +639,7 @@ def notification_handler(rx_buffer: bytearray, address: str):
             packet = bytes(rx_buffer[:PACKET_SIZE])
             del rx_buffer[:PACKET_SIZE]
             timestamp_ms, x_mg, y_mg, z_mg, gravity_x_mg, gravity_y_mg, gravity_z_mg, motion_raw, activity_level = struct.unpack(PACKET_FORMAT, packet)
+            # 活動代碼 0 代表 04 只回報加速度與重力向量。
             sample = {
                 "t": timestamp_ms / 1000.0,
                 "x": x_mg / 1000.0,
@@ -647,8 +648,8 @@ def notification_handler(rx_buffer: bytearray, address: str):
                 "gx": gravity_x_mg / 1000.0,
                 "gy": gravity_y_mg / 1000.0,
                 "gz": gravity_z_mg / 1000.0,
-                "motion": int.from_bytes(motion_raw, "little") / 1000.0,
-                "activity": {1: "休息", 2: "輕度", 3: "激烈"}.get(activity_level, "休息"),
+                "motion": int.from_bytes(motion_raw, "little") / 1000.0 if activity_level != 0 else None,
+                "activity": {0: "未分類", 1: "休息", 2: "輕度", 3: "激烈"}.get(activity_level, "休息"),
             }
             with state_lock:
                 current = device_states.setdefault(address, {"connected": True})

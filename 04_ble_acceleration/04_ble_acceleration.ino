@@ -92,7 +92,8 @@ void transmitAcceleration(float accelX, float accelY, float accelZ, unsigned lon
     return;
   }
 
-  uint8_t packet[16];
+  // 前 16 位元組保留時間戳與三軸資料，後 4 位元組對齊共用格式。
+  uint8_t packet[20] = {};
   const uint32_t timestampMs = static_cast<uint32_t>(now);
   const int16_t xMilliG = static_cast<int16_t>(lroundf(accelX * 1000.0f));
   const int16_t yMilliG = static_cast<int16_t>(lroundf(accelY * 1000.0f));
@@ -111,6 +112,7 @@ void transmitAcceleration(float accelX, float accelY, float accelZ, unsigned lon
   memcpy(packet + 10, &gravityXMilliG, sizeof(gravityXMilliG));
   memcpy(packet + 12, &gravityYMilliG, sizeof(gravityYMilliG));
   memcpy(packet + 14, &gravityZMilliG, sizeof(gravityZMilliG));
+  // 04 不計算累積運動量或活動分級，尾端四個位元組維持為 0。
   bleuart.write(packet, sizeof(packet));
 }
 

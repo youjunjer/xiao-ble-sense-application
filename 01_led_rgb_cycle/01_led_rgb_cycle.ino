@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Adafruit_TinyUSB.h>
 
+// 共陽極 RGB 燈預設低電位點亮，三色腳位依序為 D0、D1、D2。
 const uint8_t bluePin = D0;
 const uint8_t redPin = D1;
 const uint8_t greenPin = D2;
