@@ -162,6 +162,10 @@ void loop() {
   const float accelX = imu.readFloatAccelX();
   const float accelY = imu.readFloatAccelY();
   const float accelZ = imu.readFloatAccelZ();
+  // 先更新並扣除重力，姿態欄位則保留同次取樣的重力估計。
+  gravityX += (accelX - gravityX) * gravityFilterAlpha;
+  gravityY += (accelY - gravityY) * gravityFilterAlpha;
+  gravityZ += (accelZ - gravityZ) * gravityFilterAlpha;
   const float dynamicX = accelX - gravityX;
   const float dynamicY = accelY - gravityY;
   const float dynamicZ = accelZ - gravityZ;
@@ -199,10 +203,6 @@ void loop() {
       lastMotionAxis = 0;
     }
   }
-
-  gravityX += (accelX - gravityX) * gravityFilterAlpha;
-  gravityY += (accelY - gravityY) * gravityFilterAlpha;
-  gravityZ += (accelZ - gravityZ) * gravityFilterAlpha;
 
   if (now - lastSerialLogMs >= 1000) {
     Serial.print("重力濾除後 XYZ（g）：");

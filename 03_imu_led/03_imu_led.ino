@@ -13,14 +13,14 @@ const uint8_t LED_ON_LEVEL = commonAnode ? LOW : HIGH;
 const uint8_t LED_OFF_LEVEL = commonAnode ? HIGH : LOW;
 
 const float motionThresholdG = 0.20f;
-const float baselineFollowRate = 0.01f;
+const float gravityFilterAlpha = 0.01f;
 const unsigned long sampleIntervalMs = 20;
 const unsigned long ledHoldMs = 400;
 const unsigned long serialLogIntervalMs = 500;
 
-float baselineX = 0.0f;
-float baselineY = 0.0f;
-float baselineZ = 0.0f;
+float gravityX = 0.0f;
+float gravityY = 0.0f;
+float gravityZ = 0.0f;
 bool imuReady = false;
 unsigned long lastSampleMs = 0;
 unsigned long lastMotionMs = 0;
@@ -54,9 +54,9 @@ void calibrateSensor() {
     delay(sampleIntervalMs);
   }
 
-  baselineX = sumX / 40.0f;
-  baselineY = sumY / 40.0f;
-  baselineZ = sumZ / 40.0f;
+  gravityX = sumX / 40.0f;
+  gravityY = sumY / 40.0f;
+  gravityZ = sumZ / 40.0f;
   Serial.println("校正完成，開始偵測動作");
 }
 
@@ -91,12 +91,16 @@ void loop() {
   }
   lastSampleMs = now;
 
+  // 讀取 IMU 後先扣除估計重力，燈號判斷只使用動態加速度。
   const float accelX = imu.readFloatAccelX();
   const float accelY = imu.readFloatAccelY();
   const float accelZ = imu.readFloatAccelZ();
-  const float changeX = fabsf(accelX - baselineX);
-  const float changeY = fabsf(accelY - baselineY);
-  const float changeZ = fabsf(accelZ - baselineZ);
+  gravityX += (accelX - gravityX) * gravityFilterAlpha;
+  gravityY += (accelY - gravityY) * gravityFilterAlpha;
+  gravityZ += (accelZ - gravityZ) * gravityFilterAlpha;
+  const float changeX = fabsf(accelX - gravityX);
+  const float changeY = fabsf(accelY - gravityY);
+  const float changeZ = fabsf(accelZ - gravityZ);
   const float largestChange = max(changeX, max(changeY, changeZ));
 
   if (largestChange >= motionThresholdG) {
@@ -124,14 +128,7 @@ void loop() {
     }
 
     lastMotionMs = now;
-    baselineX = accelX;
-    baselineY = accelY;
-    baselineZ = accelZ;
   } else {
-    baselineX += (accelX - baselineX) * baselineFollowRate;
-    baselineY += (accelY - baselineY) * baselineFollowRate;
-    baselineZ += (accelZ - baselineZ) * baselineFollowRate;
-
     if (now - lastMotionMs >= ledHoldMs) {
       setColor(false, false, false);
       lastMotionAxis = 0;

@@ -29,6 +29,7 @@ const int8_t FORWARD_DIRECTION = 1;
 
 // 動作辨識時間設定。
 const uint32_t SAMPLE_INTERVAL_MS = 20;
+const float GRAVITY_FILTER_ALPHA = 0.01f;
 const uint32_t ACTION_HOLD_MS = 900;
 const uint32_t ACTION_COOLDOWN_MS = 600;
 const uint32_t SPIN_TIMEOUT_MS = 1200;
@@ -41,9 +42,9 @@ enum ActionCode : uint8_t {
   ACTION_HADOKEN = 3
 };
 
-float baseX = 0.0f;
-float baseY = 0.0f;
-float baseZ = 0.0f;
+float gravityX = 0.0f;
+float gravityY = 0.0f;
+float gravityZ = 0.0f;
 
 uint8_t currentAction = ACTION_NONE;
 uint32_t actionUntil = 0;
@@ -76,20 +77,20 @@ void setLed(bool red, bool green, bool blue) {
 // 讀取裝置靜止時的三軸平均值，作為重力基準。
 void calibrateSensor() {
   for (int i = 0; i < 100; i++) {
-    baseX += imu.readFloatAccelX();
-    baseY += imu.readFloatAccelY();
-    baseZ += imu.readFloatAccelZ();
+    gravityX += imu.readFloatAccelX();
+    gravityY += imu.readFloatAccelY();
+    gravityZ += imu.readFloatAccelZ();
     delay(10);
   }
 
-  baseX /= 100.0f;
-  baseY /= 100.0f;
-  baseZ /= 100.0f;
+  gravityX /= 100.0f;
+  gravityY /= 100.0f;
+  gravityZ /= 100.0f;
 
   Serial.println("校正完成");
-  Serial.print("基準 X: "); Serial.println(baseX, 3);
-  Serial.print("基準 Y: "); Serial.println(baseY, 3);
-  Serial.print("基準 Z: "); Serial.println(baseZ, 3);
+  Serial.print("基準 X: "); Serial.println(gravityX, 3);
+  Serial.print("基準 Y: "); Serial.println(gravityY, 3);
+  Serial.print("基準 Z: "); Serial.println(gravityZ, 3);
 }
 
 // 啟動 BLE 廣播，讓電腦可以搜尋 Xiao-Eric1030。
@@ -212,11 +213,14 @@ void loop() {
   float dt = (now - previousSampleAt) / 1000.0f;
   previousSampleAt = now;
 
-  // 讀取加速度並扣除啟動時的重力基準。
-  float accelData[3];
-  accelData[0] = imu.readFloatAccelX() - baseX;
-  accelData[1] = imu.readFloatAccelY() - baseY;
-  accelData[2] = imu.readFloatAccelZ() - baseZ;
+  // 每次讀取後先更新重力估計，再取動態加速度供辨識與 BLE 使用。
+  const float rawX = imu.readFloatAccelX();
+  const float rawY = imu.readFloatAccelY();
+  const float rawZ = imu.readFloatAccelZ();
+  gravityX += (rawX - gravityX) * GRAVITY_FILTER_ALPHA;
+  gravityY += (rawY - gravityY) * GRAVITY_FILTER_ALPHA;
+  gravityZ += (rawZ - gravityZ) * GRAVITY_FILTER_ALPHA;
+  const float accelData[3] = {rawX - gravityX, rawY - gravityY, rawZ - gravityZ};
 
   // 讀取陀螺儀角速度，單位為 deg/s。
   float gx = imu.readFloatGyroX();
